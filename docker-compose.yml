@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  db:
+    image: mariadb:10.11
+    container_name: formateurs-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root_password_2024}
+      MYSQL_DATABASE: ${DB_NAME:-formateurs_db}
+      MYSQL_USER: ${DB_USER:-formateurs_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-formateurs_password_2024}
+    volumes:
+      - db_data:/var/lib/mysql
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "3306:3306"
+    networks:
+      - formateurs-network
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  backend:
+    build: ./backend
+    container_name: formateurs-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-formateurs_db}
+      DB_USER: ${DB_USER:-formateurs_user}
+      DB_PASSWORD: ${DB_PASSWORD:-formateurs_password_2024}
+      JWT_SECRET: ${JWT_SECRET:-votre_secret_jwt_2024}
+      DB_SEED: ${DB_SEED:-true}
+      CORS_ORIGIN: "*"
+    volumes:
+      - uploads_data:/app/uploads
+      - backups_data:/app/backups
+    ports:
+      - "3001:3001"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - formateurs-network
+
+  frontend:
+    build: ./frontend
+    container_name: formateurs-frontend
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - formateurs-network
+
+volumes:
+  db_data:
+  uploads_data:
+  backups_data:
+
+networks:
+  formateurs-network:
+    driver: bridge
